@@ -57,6 +57,24 @@ def companion_dir(stage_root: Path) -> Path:
     return Path(stage_root) / "gmx" / "futures"
 
 
+def _merge_history(older: Path, target: Path) -> None:
+    """Union ``older`` into ``target`` by ``date``; the row already in ``target`` wins."""
+    try:
+        extra = pl.read_ipc(older, memory_map=False)
+        base = pl.read_ipc(target, memory_map=False)
+        if extra.columns != base.columns:
+            extra = extra.select(base.columns).cast(dict(base.schema))
+        merged = (
+            pl.concat([extra, base])
+            .unique(subset="date", keep="last", maintain_order=True)
+            .sort("date")
+        )
+    except Exception:  # noqa: BLE001 - an unreadable -8h- file must not stop the refresh
+        logger.warning("could not merge %s into %s", older, target, exc_info=True)
+        return
+    atomic_write_ipc(merged, target)
+
+
 def _futures_symbols(futures_dir: Path) -> list[str]:
     out = []
     for path in sorted(futures_dir.glob("*-1h-futures.feather")):
@@ -93,6 +111,18 @@ def stage_companions(gmx_root: Path, stage_root: Path) -> dict[str, Any]:
             existing = futures / f"{symbol}_USDC_USDC{suffix}"
             if existing.is_file():
                 shutil.copy2(existing, staged / existing.name)
+        # Freqtrade's funding migration renames the hourly export to ``-8h-``, so a
+        # server root that never had a release restored holds its funding history
+        # only under that name. Seed the merge from it, or the history is lost. When a
+        # ``-1h-`` file also exists (e.g. XAUT.v2) the two are unioned: the ``-1h-`` row wins
+        # at a shared hour, the ``-8h-`` file contributes the older hours.
+        renamed = futures / f"{symbol}_USDC_USDC-8h-funding_rate.feather"
+        hourly = staged / f"{symbol}_USDC_USDC-{TIMEFRAME}-funding_rate.feather"
+        if renamed.is_file():
+            if not hourly.exists():
+                shutil.copy2(renamed, hourly)
+            else:
+                _merge_history(renamed, hourly)
 
     exporter = FreqtradeExporter(
         data_dir=gmx_root,

@@ -1,0 +1,12 @@
+[Unit]
+Description=GMX market companions refresh schedule (before the 04:15 pre-report collection and the 07:30 data guard)
+
+[Timer]
+OnCalendar=*-*-* 03:30:00 UTC
+OnCalendar=*-*-* 15:30:00 UTC
+Persistent=true
+RandomizedDelaySec=5m
+Unit=gmx-market-companions-refresh.service
+
+[Install]
+WantedBy=default.target
