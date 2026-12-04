@@ -1,7 +1,7 @@
 [Unit]
 Description=Refresh GMX mark and funding companions for all markets except BTC/ETH
 Wants=network-online.target
-After=network-online.target
+After=network-online.target gmx-btc-funding-refresh.service
 
 [Service]
 Type=oneshot

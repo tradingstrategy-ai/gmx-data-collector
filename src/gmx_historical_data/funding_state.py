@@ -90,6 +90,16 @@ class SeedResult:
     manifest: dict[str, Any] | None = None
 
 
+#: Written by ``reset_funding_checkpoint.py --apply``; its presence marks the global cursor as trusted.
+RESET_MARKER = "funding_factor_reset.json"
+#: The only symbol whose runs wrote the global ``funding_factor`` cursor before checkpoints were scoped.
+_LEGACY_FILTERED_SYMBOL = "BTC"
+
+
+def _filter_symbol(market_filter: str) -> str:
+    return market_filter.split("/")[0].strip().upper()
+
+
 def scoped_checkpoint_path(checkpoint_dir: Path, stem: str, market_filter: str | None) -> Path:
     """Checkpoint file for one extraction phase, scoped to the ``--market`` filter.
 
@@ -98,7 +108,8 @@ def scoped_checkpoint_path(checkpoint_dir: Path, stem: str, market_filter: str |
     cursor to the chain tip while collecting only its own market's events, so
     the next all-market ``--resume`` skipped every other market's events up to
     the tip. A filtered run therefore keeps its own cursor,
-    ``{stem}_checkpoint.{SYMBOL}.json``; only unfiltered runs use the global
+    ``{stem}_checkpoint.{SYMBOL}.json`` (symbol upper-cased, so ``btc/usd`` and
+    ``BTC/USD`` share it); only unfiltered runs use the global
     ``{stem}_checkpoint.json``.
 
     :param checkpoint_dir: Checkpoint directory.
@@ -106,10 +117,98 @@ def scoped_checkpoint_path(checkpoint_dir: Path, stem: str, market_filter: str |
     :param market_filter: ``--market`` value (e.g. ``BTC/USD``) or ``None``.
     :returns: Path of the checkpoint file this run must read and write.
     """
-    if not market_filter:
+    if not market_filter or not market_filter.strip():
         return Path(checkpoint_dir) / f"{stem}_checkpoint.json"
-    symbol = market_filter.split("/")[0].strip().replace("/", "_")
-    return Path(checkpoint_dir) / f"{stem}_checkpoint.{symbol}.json"
+    return Path(checkpoint_dir) / f"{stem}_checkpoint.{_filter_symbol(market_filter)}.json"
+
+
+def _read_json(path: Path) -> dict[str, Any] | None:
+    try:
+        data = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _read_cursor(path: Path) -> dict[str, Any] | None:
+    data = _read_json(path)
+    return data if data is not None and "last_block" in data else None
+
+
+def _write_json_atomic(path: Path, data: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.tmp")
+    tmp.write_text(json.dumps(data, indent=2) + "\n")
+    os.replace(tmp, path)
+
+
+def seed_cursor_for(checkpoint_dir: Path, stem: str, market_filter: str) -> tuple[dict[str, Any], str] | None:
+    """Starting cursor for a filtered run that has no scoped checkpoint yet.
+
+    * ``funding_factor`` for BTC: the global cursor. BTC-only runs wrote it, so it is exactly
+      where BTC collection stopped. After a reset, the pre-reset cursor recorded in the marker.
+    * ``funding_factor`` for any other symbol: never the global cursor (BTC-only runs pushed it
+      past those markets' events) but the ``fee_per_size`` cursor, which only all-market runs wrote.
+    * ``fee_per_size``: its own global cursor.
+
+    :returns: ``(checkpoint, source description)`` or ``None`` (start from genesis).
+    """
+    symbol = _filter_symbol(market_filter)
+    checkpoint_dir = Path(checkpoint_dir)
+    if stem == "funding_factor" and symbol == _LEGACY_FILTERED_SYMBOL:
+        marker = _read_json(checkpoint_dir / RESET_MARKER)
+        glob = _read_cursor(checkpoint_dir / "funding_factor_checkpoint.json")
+        if marker and "from_block" in marker and glob is not None:
+            return {**glob, "last_block": int(marker["from_block"])}, "pre-reset global cursor"
+        return (glob, "global cursor") if glob is not None else None
+    clean = _read_cursor(checkpoint_dir / "fee_per_size_checkpoint.json")
+    if clean is None:
+        return None
+    return clean, "fee_per_size cursor"
+
+
+def prepare_scoped_checkpoint(
+    checkpoint_dir: Path, stem: str, market_filter: str | None, *, resume: bool
+) -> Path:
+    """Return the checkpoint path for this run, migrating the global cursor on first use.
+
+    Before checkpoints were scoped, ``--market BTC/USD --resume`` runs wrote the global file. The
+    first scoped ``--resume`` run finds no ``{stem}_checkpoint.BTC.json`` and would rescan from
+    genesis, so the scoped file is seeded (see :func:`seed_cursor_for`). Never overwrites an
+    existing scoped file and never seeds without ``resume``.
+    """
+    path = scoped_checkpoint_path(checkpoint_dir, stem, market_filter)
+    if not resume or not market_filter or not market_filter.strip() or path.exists():
+        return path
+    seed = seed_cursor_for(checkpoint_dir, stem, market_filter)
+    if seed is None:
+        return path
+    cursor, source = seed
+    _write_json_atomic(
+        path,
+        {
+            **cursor,
+            "symbol": f"{stem}_{_filter_symbol(market_filter)}",
+            "last_updated": datetime.now(UTC).isoformat(),
+            "metadata": {**cursor.get("metadata", {}), "seeded_from": source},
+        },
+    )
+    return path
+
+
+def global_cursor_polluted(checkpoint_dir: Path) -> bool:
+    """True when the global ``funding_factor`` cursor is a pre-fix BTC-only cursor nobody has reset.
+
+    A cursor saved by a market-filtered run has ``markets_seen == 1``; an all-market run sees dozens.
+    ``reset_funding_checkpoint.py --apply`` drops :data:`RESET_MARKER`, after which the cursor is trusted.
+    """
+    checkpoint_dir = Path(checkpoint_dir)
+    if (checkpoint_dir / RESET_MARKER).is_file():
+        return False
+    glob = _read_cursor(checkpoint_dir / "funding_factor_checkpoint.json")
+    if glob is None:
+        return False
+    return glob.get("metadata", {}).get("markets_seen") == 1
 
 
 def funding_network_dir(gmx_root: Path) -> Path:

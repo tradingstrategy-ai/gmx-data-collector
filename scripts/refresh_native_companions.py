@@ -31,9 +31,10 @@ def main(argv: list[str] | None = None) -> int:
         args.gmx_root, apply=args.apply, symbols=args.symbol, exclude=tuple(args.exclude),
         stage_root=args.stage_root, max_funding_age_hours=args.max_funding_age_hours,
     )
-    summary = {k: report[k] for k in ("status", "applied", "checked")}
+    summary = {k: report[k] for k in ("status", "applied", "checked", "mark_source")}
     summary |= {"ok": len(report["ok"]), "skipped": report["skipped"], "failed": report["failed"],
-                "published": len(report["published"])}
+                "published": len(report["published"]),
+                "missing_8h_funding": report["missing_8h_funding"], "backup": report["backup"]}
     print(json.dumps(summary))
     for symbol in report["failed"]:
         print(f"FAILED {symbol}: {'; '.join(report['grades'][symbol]['problems'])}", file=sys.stderr)

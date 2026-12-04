@@ -93,6 +93,49 @@ Dry run (writes nothing under `/srv/gmx`):
 /srv/gmx/venv/bin/python /srv/gmx/repo/scripts/refresh_native_companions.py --gmx-root /srv/gmx
 ```
 
-After a long outage, reset the global checkpoint first (see the PR notes), then
-run the service by hand: `systemctl --user start gmx-market-companions-refresh.service`
-repeatedly until `market_companion_refresh.json` reports `"status": "ok"`.
+### BTC job and the companions job share files
+
+Both write `funding/arbitrum/raw/funding/BTC/*` and `rates/BTC/1h.parquet`, so they take the same two
+locks in the same order: `funding/btc-refresh.lock`, then `funding/market-companions.lock`. The service is
+also `After=gmx-btc-funding-refresh.service` (ordering only; never `Conflicts=`, which would kill a running
+BTC job). `gmx-market-companions-refresh.sh` waits up to 25 min for the BTC lock. The BTC script
+(`/srv/gmx/repo/deploy/server/gmx-btc-funding-refresh.sh`) is not tracked in this repository; after
+`exec 9>"$ROOT/funding/btc-refresh.lock"; flock -n 9 ...` it needs two more lines:
+
+```sh
+exec 8>"$ROOT/funding/market-companions.lock"
+flock -n 8 || { echo 'market companions refresh owns the lock'; exit 75; }
+```
+
+### What a published companion means
+
+* `-1h-mark` is **not** an exchange mark price: it is the oracle candle copied with volume 0
+  (`"mark_source": "oracle_candle_proxy"` in `funding/market_companion_refresh.json`, in every grade).
+* A symbol is published only when it has no hole in the last 45 days and no already-published row went
+  missing; otherwise it is `failed`, nothing of it is replaced and the unit exits 1.
+* Replaced files are copied to `research/companion-backups/<UTC stamp>/` first (14 days kept) and published
+  files are `0660`, group `data`.
+* `dropped_rejected_hours` lists hours the exporter refused (null rate or unknown direction);
+  `missing_8h_funding` lists live symbols that have no `-8h-funding_rate` file and cannot get one.
+
+### Reset runbook (first deploy, or after a long outage)
+
+The global `funding_factor_checkpoint.json` was advanced past other markets' events by BTC-only runs
+(`markets_seen: 1`). The refresh script refuses to run (exit 78) while it is in that state. Do these in order;
+nothing here starts or enables a service by itself:
+
+1. Merge and pull the repo on `/srv/gmx/repo`. The BTC timer keeps running; do **not** enable the companions
+   timer yet. Add the two lock lines above to the untracked BTC script.
+2. Check: `/srv/gmx/venv/bin/python scripts/reset_funding_checkpoint.py --check` exits 3 (polluted).
+3. Dry run: `... scripts/reset_funding_checkpoint.py` prints `from_block` (about 529972506) and `to_block`
+   (the fee-per-size cursor, 517764114). Nothing is written.
+4. Apply, while neither refresh job is running (it takes both locks and refuses with exit 75 otherwise):
+   `... scripts/reset_funding_checkpoint.py --apply`. It first seeds
+   `funding_factor_checkpoint.BTC.json` from the old global cursor (so the BTC job does not rescan from
+   genesis), then keeps the old file as `.bak-<stamp>`, rewinds the global one and writes
+   `funding_factor_reset.json`. `--check` now exits 0.
+5. Confirm `checkpoints/funding_factor_checkpoint.BTC.json` exists with `last_block` near the old cursor. If
+   the BTC unit ever runs before step 4 it seeds that file itself from the global cursor, which is also correct.
+6. Start by hand, repeatedly: `systemctl --user start gmx-market-companions-refresh.service` (each run is
+   bounded to 30 min of extraction) until `funding/market_companion_refresh.json` reports `"status": "ok"`.
+7. Only then: `systemctl --user enable --now gmx-market-companions-refresh.timer`.

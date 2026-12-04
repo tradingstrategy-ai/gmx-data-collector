@@ -117,7 +117,7 @@ def test_market_filtered_runs_use_their_own_checkpoint(tmp_path: Path) -> None:
 @pytest.mark.parametrize("script", ["extract_funding_factor.py", "extract_funding_fee_per_size.py"])
 def test_extractors_use_the_scoped_checkpoint(script: str) -> None:
     text = (Path(__file__).parents[1] / "scripts" / script).read_text()
-    assert "scoped_checkpoint_path(checkpoint_dir" in text
+    assert "prepare_scoped_checkpoint(" in text
     assert 'checkpoint_dir / "funding_factor_checkpoint.json"' not in text
     assert 'checkpoint_dir / "fee_per_size_checkpoint.json"' not in text
 
@@ -137,6 +137,6 @@ def test_reset_checkpoint_is_dry_run_by_default_and_rewinds_with_apply(tmp_path:
     assert reset.main(["--checkpoint-dir", str(cp)]) == 0
     assert json.loads((cp / "funding_factor_checkpoint.json").read_text())["last_block"] == 900
 
-    assert reset.main(["--checkpoint-dir", str(cp), "--apply"]) == 0
+    assert reset.main(["--checkpoint-dir", str(cp), "--lock-dir", str(tmp_path), "--apply"]) == 0
     assert json.loads((cp / "funding_factor_checkpoint.json").read_text())["last_block"] == 500
     assert list(cp.glob("funding_factor_checkpoint.json.bak-*"))
