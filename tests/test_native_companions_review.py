@@ -5,9 +5,8 @@ from __future__ import annotations
 import json
 import os
 import stat
-import subprocess
 import sys
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import polars as pl
@@ -17,13 +16,15 @@ from gmx_historical_data import funding_release, funding_state
 from gmx_historical_data.funding_state import scoped_checkpoint_path
 from gmx_historical_data.native_companions import refresh_native_companions
 from tests._funding_release_fixtures import HOUR, hours, write_companion, write_futures
-from tests.test_native_companions import NOW, OLD_TIP, START, TIP, _root, _tip
+from tests.test_native_companions import NOW, OLD_TIP, START, TIP, _root
 
 REPO = Path(__file__).parents[1]
 sys.path.insert(0, str(REPO / "scripts"))
 
 
-def _write_rates(root: Path, symbol: str, stamps: list[datetime], *, unknown: set[datetime] = frozenset()) -> None:
+def _write_rates(
+    root: Path, symbol: str, stamps: list[datetime], *, unknown: set[datetime] = frozenset()
+) -> None:
     rates = root / "funding" / "arbitrum" / "rates" / symbol
     rates.mkdir(parents=True, exist_ok=True)
     pl.DataFrame(
@@ -32,7 +33,9 @@ def _write_rates(root: Path, symbol: str, stamps: list[datetime], *, unknown: se
             "funding_rate_hourly": [1e-6] * len(stamps),
             "longs_pay_shorts": [None if s in unknown else True for s in stamps],
         }
-    ).with_columns(pl.col("timestamp").dt.replace_time_zone("UTC")).write_parquet(rates / "1h.parquet")
+    ).with_columns(pl.col("timestamp").dt.replace_time_zone("UTC")).write_parquet(
+        rates / "1h.parquet"
+    )
 
 
 def _all_stamps() -> list[datetime]:
@@ -55,7 +58,9 @@ def test_recent_hole_in_the_funding_source_fails_the_symbol(tmp_path: Path) -> N
     assert (root / "futures" / "AAVE_USDC_USDC-8h-funding_rate.feather").read_bytes() == before
 
 
-def test_dropping_published_rows_fails_instead_of_shrinking_the_published_file(tmp_path: Path) -> None:
+def test_dropping_published_rows_fails_instead_of_shrinking_the_published_file(
+    tmp_path: Path,
+) -> None:
     root = _root(tmp_path)
     old = hours(START, int((OLD_TIP - START) / HOUR) + 1)
     unknown = set(old[100:125])  # 25 hours the source cannot give a direction for
@@ -81,7 +86,9 @@ def test_publish_backs_up_replaced_files_and_prunes_old_backups(tmp_path: Path) 
 
     report = refresh_native_companions(root, apply=True, now=NOW)
 
-    backups = sorted(p for p in (root / "research" / "companion-backups").iterdir() if p.name != old_dir.name)
+    backups = sorted(
+        p for p in (root / "research" / "companion-backups").iterdir() if p.name != old_dir.name
+    )
     assert len(backups) == 1
     assert (backups[0] / published.name).read_bytes() == original
     assert not old_dir.exists()
@@ -116,7 +123,9 @@ def test_published_files_are_group_writable_0660(tmp_path: Path) -> None:
 def test_naive_candle_timestamps_do_not_crash_the_grade(tmp_path: Path) -> None:
     root = _root(tmp_path)
     path = root / "futures" / "AAVE_USDC_USDC-1h-futures.feather"
-    frame = pl.read_ipc(path, memory_map=False).with_columns(pl.col("date").dt.replace_time_zone(None))
+    frame = pl.read_ipc(path, memory_map=False).with_columns(
+        pl.col("date").dt.replace_time_zone(None)
+    )
     frame.write_ipc(path)
 
     report = refresh_native_companions(root, now=NOW)
@@ -126,7 +135,9 @@ def test_naive_candle_timestamps_do_not_crash_the_grade(tmp_path: Path) -> None:
 
 def test_live_symbol_without_any_8h_funding_is_reported_missing(tmp_path: Path) -> None:
     root = _root(tmp_path)
-    write_futures(root / "futures", "ANT", START, int((TIP - START) / HOUR) + 1)  # live, no rates, no -8h- file
+    write_futures(
+        root / "futures", "ANT", START, int((TIP - START) / HOUR) + 1
+    )  # live, no rates, no -8h- file
 
     report = refresh_native_companions(root, now=NOW)
 
@@ -147,7 +158,9 @@ def test_8h_history_is_seeded_when_the_source_starts_later(tmp_path: Path) -> No
 
     funding_release.stage_companions(root, tmp_path / "stage")
 
-    staged = funding_release.companion_dir(tmp_path / "stage") / "AAVE_USDC_USDC-1h-funding_rate.feather"
+    staged = (
+        funding_release.companion_dir(tmp_path / "stage") / "AAVE_USDC_USDC-1h-funding_rate.feather"
+    )
     assert pl.read_ipc(staged, memory_map=False)["date"].min() == START
 
 
@@ -158,11 +171,15 @@ def test_8h_history_is_merged_even_when_a_1h_file_also_exists(tmp_path: Path) ->
     write_futures(root / "futures", "AAVE", START, count)
     _write_rates(root, "AAVE", hours(START + timedelta(days=20), count - 20 * 24))
     write_companion(root / "futures", "AAVE", "funding_rate", hours(START, 10 * 24), tf="8h")
-    write_companion(root / "futures", "AAVE", "funding_rate", hours(START + timedelta(days=10), 5 * 24), tf="1h")
+    write_companion(
+        root / "futures", "AAVE", "funding_rate", hours(START + timedelta(days=10), 5 * 24), tf="1h"
+    )
 
     funding_release.stage_companions(root, tmp_path / "stage")
 
-    staged = funding_release.companion_dir(tmp_path / "stage") / "AAVE_USDC_USDC-1h-funding_rate.feather"
+    staged = (
+        funding_release.companion_dir(tmp_path / "stage") / "AAVE_USDC_USDC-1h-funding_rate.feather"
+    )
     dates = pl.read_ipc(staged, memory_map=False)["date"]
     assert dates.min() == START
     assert START + timedelta(days=12) in dates.to_list()
@@ -175,24 +192,46 @@ def prepare_scoped_checkpoint(*args, **kwargs):
     return funding_state.prepare_scoped_checkpoint(*args, **kwargs)
 
 
-def _checkpoints(tmp_path: Path, *, factor: int = 529_972_506, fee: int | None = 517_764_114, seen: int = 1) -> Path:
+def _checkpoints(
+    tmp_path: Path, *, factor: int = 529_972_506, fee: int | None = 517_764_114, seen: int = 1
+) -> Path:
     cp = tmp_path / "checkpoints"
     cp.mkdir()
     (cp / "funding_factor_checkpoint.json").write_text(
-        json.dumps({"symbol": "funding_factor_all", "last_block": factor, "last_timestamp": 1796353081,
-                    "total_events": 5, "metadata": {"markets_seen": seen}})
+        json.dumps(
+            {
+                "symbol": "funding_factor_all",
+                "last_block": factor,
+                "last_timestamp": 1796353081,
+                "total_events": 5,
+                "metadata": {"markets_seen": seen},
+            }
+        )
     )
     if fee is not None:
         (cp / "fee_per_size_checkpoint.json").write_text(
-            json.dumps({"symbol": "fee_per_size_all", "last_block": fee, "last_timestamp": 1792824232,
-                        "total_events": 9, "metadata": {"markets_seen": 74}})
+            json.dumps(
+                {
+                    "symbol": "fee_per_size_all",
+                    "last_block": fee,
+                    "last_timestamp": 1792824232,
+                    "total_events": 9,
+                    "metadata": {"markets_seen": 74},
+                }
+            )
         )
     return cp
 
 
 def test_scoped_checkpoint_path_is_case_insensitive(tmp_path: Path) -> None:
-    assert scoped_checkpoint_path(tmp_path, "funding_factor", "btc/usd") == tmp_path / "funding_factor_checkpoint.BTC.json"
-    assert scoped_checkpoint_path(tmp_path, "funding_factor", " Btc ") == tmp_path / "funding_factor_checkpoint.BTC.json"
+    assert (
+        scoped_checkpoint_path(tmp_path, "funding_factor", "btc/usd")
+        == tmp_path / "funding_factor_checkpoint.BTC.json"
+    )
+    assert (
+        scoped_checkpoint_path(tmp_path, "funding_factor", " Btc ")
+        == tmp_path / "funding_factor_checkpoint.BTC.json"
+    )
 
 
 def test_btc_scoped_checkpoint_is_seeded_from_the_global_cursor_on_resume(tmp_path: Path) -> None:
@@ -204,7 +243,9 @@ def test_btc_scoped_checkpoint_is_seeded_from_the_global_cursor_on_resume(tmp_pa
     assert json.loads(path.read_text())["last_block"] == 529_972_506
 
 
-def test_other_symbols_start_from_the_fee_per_size_cursor_not_the_polluted_global(tmp_path: Path) -> None:
+def test_other_symbols_start_from_the_fee_per_size_cursor_not_the_polluted_global(
+    tmp_path: Path,
+) -> None:
     cp = _checkpoints(tmp_path)
 
     path = prepare_scoped_checkpoint(cp, "funding_factor", "AAVE/USD", resume=True)
@@ -231,7 +272,10 @@ def test_seeding_never_overwrites_and_needs_resume(tmp_path: Path) -> None:
 
 def test_unfiltered_runs_keep_the_global_checkpoint(tmp_path: Path) -> None:
     cp = _checkpoints(tmp_path)
-    assert prepare_scoped_checkpoint(cp, "funding_factor", None, resume=True) == cp / "funding_factor_checkpoint.json"
+    assert (
+        prepare_scoped_checkpoint(cp, "funding_factor", None, resume=True)
+        == cp / "funding_factor_checkpoint.json"
+    )
 
 
 @pytest.mark.parametrize("script", ["extract_funding_factor.py", "extract_funding_fee_per_size.py"])
@@ -244,7 +288,9 @@ def test_extractors_seed_through_prepare_scoped_checkpoint(script: str) -> None:
 # --- defect 4: reset footgun ------------------------------------------------------------------------
 
 
-def test_reset_seeds_btc_scoped_before_rewinding_and_marks_the_cursor_trusted(tmp_path: Path) -> None:
+def test_reset_seeds_btc_scoped_before_rewinding_and_marks_the_cursor_trusted(
+    tmp_path: Path,
+) -> None:
     import reset_funding_checkpoint as reset
 
     cp = _checkpoints(tmp_path)
@@ -252,8 +298,13 @@ def test_reset_seeds_btc_scoped_before_rewinding_and_marks_the_cursor_trusted(tm
 
     assert reset.main(["--checkpoint-dir", str(cp), "--lock-dir", str(tmp_path), "--apply"]) == 0
 
-    assert json.loads((cp / "funding_factor_checkpoint.BTC.json").read_text())["last_block"] == 529_972_506
-    assert json.loads((cp / "funding_factor_checkpoint.json").read_text())["last_block"] == 517_764_114
+    assert (
+        json.loads((cp / "funding_factor_checkpoint.BTC.json").read_text())["last_block"]
+        == 529_972_506
+    )
+    assert (
+        json.loads((cp / "funding_factor_checkpoint.json").read_text())["last_block"] == 517_764_114
+    )
     assert reset.main(["--checkpoint-dir", str(cp), "--check"]) == 0
 
 
@@ -265,8 +316,12 @@ def test_reset_refuses_while_a_refresh_holds_the_lock(tmp_path: Path) -> None:
     cp = _checkpoints(tmp_path)
     with open(tmp_path / "market-companions.lock", "w") as held:
         fcntl.flock(held, fcntl.LOCK_EX)
-        assert reset.main(["--checkpoint-dir", str(cp), "--lock-dir", str(tmp_path), "--apply"]) != 0
-    assert json.loads((cp / "funding_factor_checkpoint.json").read_text())["last_block"] == 529_972_506
+        assert (
+            reset.main(["--checkpoint-dir", str(cp), "--lock-dir", str(tmp_path), "--apply"]) != 0
+        )
+    assert (
+        json.loads((cp / "funding_factor_checkpoint.json").read_text())["last_block"] == 529_972_506
+    )
 
 
 def test_clean_global_cursor_passes_the_check(tmp_path: Path) -> None:
@@ -300,7 +355,12 @@ def test_refresh_service_is_ordered_after_the_btc_job_without_killing_it() -> No
 def test_readme_has_the_ordered_runbook() -> None:
     text = (REPO / "deploy/server/README.md").read_text()
     assert "PR notes" not in text
-    text = text[text.index("Reset runbook"):]
-    steps = ["reset_funding_checkpoint.py --check", "--apply", "market_companion_refresh.json", "enable --now"]
+    text = text[text.index("Reset runbook") :]
+    steps = [
+        "reset_funding_checkpoint.py --check",
+        "--apply",
+        "market_companion_refresh.json",
+        "enable --now",
+    ]
     positions = [text.index(s) for s in steps]
     assert positions == sorted(positions)

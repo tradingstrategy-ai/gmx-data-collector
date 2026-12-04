@@ -142,7 +142,9 @@ def _write_json_atomic(path: Path, data: dict[str, Any]) -> None:
     os.replace(tmp, path)
 
 
-def seed_cursor_for(checkpoint_dir: Path, stem: str, market_filter: str) -> tuple[dict[str, Any], str] | None:
+def seed_cursor_for(
+    checkpoint_dir: Path, stem: str, market_filter: str
+) -> tuple[dict[str, Any], str] | None:
     """Starting cursor for a filtered run that has no scoped checkpoint yet.
 
     * ``funding_factor`` for BTC: the global cursor. BTC-only runs wrote it, so it is exactly

@@ -24,8 +24,14 @@ def _rates(root: Path, symbol: str, end: datetime) -> None:
     rates.mkdir(parents=True, exist_ok=True)
     stamps = hours(START, int((end - START) / HOUR) + 1)
     pl.DataFrame(
-        {"timestamp": stamps, "funding_rate_hourly": [1e-6] * len(stamps), "longs_pay_shorts": [True] * len(stamps)}
-    ).with_columns(pl.col("timestamp").dt.replace_time_zone("UTC")).write_parquet(rates / "1h.parquet")
+        {
+            "timestamp": stamps,
+            "funding_rate_hourly": [1e-6] * len(stamps),
+            "longs_pay_shorts": [True] * len(stamps),
+        }
+    ).with_columns(pl.col("timestamp").dt.replace_time_zone("UTC")).write_parquet(
+        rates / "1h.parquet"
+    )
 
 
 def _root(tmp_path: Path, *, rates_end: datetime = TIP) -> Path:
@@ -47,7 +53,11 @@ def _tip(path: Path):
 
 
 def _digest(root: Path) -> dict[str, str]:
-    return {str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(root.rglob("*")) if p.is_file()}
+    return {
+        str(p): hashlib.sha256(p.read_bytes()).hexdigest()
+        for p in sorted(root.rglob("*"))
+        if p.is_file()
+    }
 
 
 def test_dry_run_grades_stale_companions_and_writes_nothing(tmp_path: Path) -> None:
@@ -62,7 +72,9 @@ def test_dry_run_grades_stale_companions_and_writes_nothing(tmp_path: Path) -> N
     assert _digest(root) == before
 
 
-def test_apply_extends_mark_and_8h_funding_to_the_source_tip_keeping_history(tmp_path: Path) -> None:
+def test_apply_extends_mark_and_8h_funding_to_the_source_tip_keeping_history(
+    tmp_path: Path,
+) -> None:
     root = _root(tmp_path)
     futures = root / "futures"
 
@@ -108,10 +120,17 @@ def test_delisted_market_is_skipped_not_failed(tmp_path: Path) -> None:
 
 def test_market_filtered_runs_use_their_own_checkpoint(tmp_path: Path) -> None:
     cp = tmp_path / "checkpoints"
-    assert scoped_checkpoint_path(cp, "funding_factor", None) == cp / "funding_factor_checkpoint.json"
+    assert (
+        scoped_checkpoint_path(cp, "funding_factor", None) == cp / "funding_factor_checkpoint.json"
+    )
     # A BTC-only run must never move the cursor an all-market resume reads.
-    assert scoped_checkpoint_path(cp, "funding_factor", "BTC/USD") == cp / "funding_factor_checkpoint.BTC.json"
-    assert scoped_checkpoint_path(cp, "fee_per_size", "ETH/USD") != scoped_checkpoint_path(cp, "fee_per_size", None)
+    assert (
+        scoped_checkpoint_path(cp, "funding_factor", "BTC/USD")
+        == cp / "funding_factor_checkpoint.BTC.json"
+    )
+    assert scoped_checkpoint_path(cp, "fee_per_size", "ETH/USD") != scoped_checkpoint_path(
+        cp, "fee_per_size", None
+    )
 
 
 @pytest.mark.parametrize("script", ["extract_funding_factor.py", "extract_funding_fee_per_size.py"])
@@ -131,7 +150,9 @@ def test_reset_checkpoint_is_dry_run_by_default_and_rewinds_with_apply(tmp_path:
 
     cp = tmp_path / "cp"
     cp.mkdir()
-    (cp / "funding_factor_checkpoint.json").write_text(json.dumps({"last_block": 900, "metadata": {"markets_seen": 1}}))
+    (cp / "funding_factor_checkpoint.json").write_text(
+        json.dumps({"last_block": 900, "metadata": {"markets_seen": 1}})
+    )
     (cp / "fee_per_size_checkpoint.json").write_text(json.dumps({"last_block": 500}))
 
     assert reset.main(["--checkpoint-dir", str(cp)]) == 0

@@ -64,7 +64,11 @@ def _merge_history(older: Path, target: Path) -> None:
         base = pl.read_ipc(target, memory_map=False)
         if extra.columns != base.columns:
             extra = extra.select(base.columns).cast(dict(base.schema))
-        merged = pl.concat([extra, base]).unique(subset="date", keep="last", maintain_order=True).sort("date")
+        merged = (
+            pl.concat([extra, base])
+            .unique(subset="date", keep="last", maintain_order=True)
+            .sort("date")
+        )
     except Exception:  # noqa: BLE001 - an unreadable -8h- file must not stop the refresh
         logger.warning("could not merge %s into %s", older, target, exc_info=True)
         return

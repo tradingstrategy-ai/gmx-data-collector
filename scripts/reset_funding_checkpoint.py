@@ -47,7 +47,9 @@ def plan(checkpoint_dir: Path, to_block: int | None) -> dict:
     """Return the rewind plan: the all-market block cursor to restore, taken from the fee-per-size cursor by default."""
     factor = json.loads((checkpoint_dir / "funding_factor_checkpoint.json").read_text())
     if to_block is None:
-        to_block = int(json.loads((checkpoint_dir / "fee_per_size_checkpoint.json").read_text())["last_block"])
+        to_block = int(
+            json.loads((checkpoint_dir / "fee_per_size_checkpoint.json").read_text())["last_block"]
+        )
     return {
         "from_block": int(factor["last_block"]),
         "to_block": to_block,
@@ -68,11 +70,25 @@ def _acquire_locks(stack: ExitStack, lock_dir: Path) -> bool:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--checkpoint-dir", type=Path, default=Path("/srv/gmx/funding/arbitrum/checkpoints"))
-    parser.add_argument("--lock-dir", type=Path, help="directory of the refresh lock files (default: <checkpoint-dir>/../..)")
-    parser.add_argument("--to-block", type=int, help="block to rewind to (default: fee_per_size cursor)")
-    parser.add_argument("--check", action="store_true", help="exit %d while the global cursor is polluted" % EXIT_POLLUTED)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument(
+        "--checkpoint-dir", type=Path, default=Path("/srv/gmx/funding/arbitrum/checkpoints")
+    )
+    parser.add_argument(
+        "--lock-dir",
+        type=Path,
+        help="directory of the refresh lock files (default: <checkpoint-dir>/../..)",
+    )
+    parser.add_argument(
+        "--to-block", type=int, help="block to rewind to (default: fee_per_size cursor)"
+    )
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help=f"exit {EXIT_POLLUTED} while the global cursor is polluted",
+    )
     parser.add_argument("--apply", action="store_true")
     args = parser.parse_args(argv)
 
@@ -98,11 +114,15 @@ def main(argv: list[str] | None = None) -> int:
     lock_dir = args.lock_dir or args.checkpoint_dir.parents[1]
     with ExitStack() as stack:
         if not _acquire_locks(stack, lock_dir):
-            print("a funding refresh holds its lock; refusing to touch checkpoints", file=sys.stderr)
+            print(
+                "a funding refresh holds its lock; refusing to touch checkpoints", file=sys.stderr
+            )
             return EXIT_LOCKED
         path = args.checkpoint_dir / "funding_factor_checkpoint.json"
         # Seed BTC first: once the global cursor moves back, BTC's own position would be lost.
-        seeded = prepare_scoped_checkpoint(args.checkpoint_dir, "funding_factor", "BTC/USD", resume=True)
+        seeded = prepare_scoped_checkpoint(
+            args.checkpoint_dir, "funding_factor", "BTC/USD", resume=True
+        )
         stamp = f"{datetime.now(UTC):%Y%m%dT%H%M%SZ}"
         shutil.copy2(path, path.with_name(f"{path.name}.bak-{stamp}"))
         data = json.loads(path.read_text())
@@ -112,7 +132,15 @@ def main(argv: list[str] | None = None) -> int:
         os.replace(tmp, path)
         marker = args.checkpoint_dir / RESET_MARKER
         marker.write_text(
-            json.dumps({"reset_at": stamp, "from_block": result["from_block"], "to_block": result["to_block"]}, indent=2) + "\n"
+            json.dumps(
+                {
+                    "reset_at": stamp,
+                    "from_block": result["from_block"],
+                    "to_block": result["to_block"],
+                },
+                indent=2,
+            )
+            + "\n"
         )
     print(f"BTC scoped checkpoint: {seeded}")
     print(f"rewound to block {result['to_block']}")

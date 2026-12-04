@@ -19,25 +19,40 @@ from gmx_historical_data.native_companions import DEFAULT_EXCLUDE, refresh_nativ
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument("--gmx-root", type=Path, default=Path("/srv/gmx"))
-    parser.add_argument("--apply", action="store_true", help="publish passing symbols (default: dry run)")
+    parser.add_argument(
+        "--apply", action="store_true", help="publish passing symbols (default: dry run)"
+    )
     parser.add_argument("--symbol", action="append", help="restrict to this symbol (repeatable)")
     parser.add_argument("--exclude", action="append", default=list(DEFAULT_EXCLUDE))
     parser.add_argument("--stage-root", type=Path, help="scratch directory (default: temp dir)")
     parser.add_argument("--max-funding-age-hours", type=float, default=12.0)
     args = parser.parse_args(argv)
     report = refresh_native_companions(
-        args.gmx_root, apply=args.apply, symbols=args.symbol, exclude=tuple(args.exclude),
-        stage_root=args.stage_root, max_funding_age_hours=args.max_funding_age_hours,
+        args.gmx_root,
+        apply=args.apply,
+        symbols=args.symbol,
+        exclude=tuple(args.exclude),
+        stage_root=args.stage_root,
+        max_funding_age_hours=args.max_funding_age_hours,
     )
     summary = {k: report[k] for k in ("status", "applied", "checked", "mark_source")}
-    summary |= {"ok": len(report["ok"]), "skipped": report["skipped"], "failed": report["failed"],
-                "published": len(report["published"]),
-                "missing_8h_funding": report["missing_8h_funding"], "backup": report["backup"]}
+    summary |= {
+        "ok": len(report["ok"]),
+        "skipped": report["skipped"],
+        "failed": report["failed"],
+        "published": len(report["published"]),
+        "missing_8h_funding": report["missing_8h_funding"],
+        "backup": report["backup"],
+    }
     print(json.dumps(summary))
     for symbol in report["failed"]:
-        print(f"FAILED {symbol}: {'; '.join(report['grades'][symbol]['problems'])}", file=sys.stderr)
+        print(
+            f"FAILED {symbol}: {'; '.join(report['grades'][symbol]['problems'])}", file=sys.stderr
+        )
     return 1 if report["failed"] else 0
 
 

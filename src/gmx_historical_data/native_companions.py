@@ -70,18 +70,33 @@ def _lost_rows(published_path: Path, staged: pl.DataFrame) -> int:
     published = _read_frame(published_path)
     if published is None or published.is_empty():
         return 0
-    return published.select("date").unique().join(staged.select("date").unique(), on="date", how="anti").height
+    return (
+        published.select("date")
+        .unique()
+        .join(staged.select("date").unique(), on="date", how="anti")
+        .height
+    )
 
 
 def _recent_hole_hours(frame: pl.DataFrame, tip: datetime) -> int:
     """Missing hourly bars inside the recent window ending at ``tip``."""
     dates = sorted(_utc(d) for d in frame["date"].unique().to_list() if d is not None)
     dates = [d for d in dates if d >= tip - HOLE_WINDOW]
-    return sum(int((b - a) / timedelta(hours=1)) - 1 for a, b in zip(dates, dates[1:]) if b - a > timedelta(hours=1))
+    return sum(
+        int((b - a) / timedelta(hours=1)) - 1
+        for a, b in zip(dates, dates[1:])
+        if b - a > timedelta(hours=1)
+    )
 
 
-def _grade(symbol: str, futures: Path, staged: Path, now: datetime, max_funding_age: timedelta,
-           max_futures_age: timedelta) -> dict[str, Any]:
+def _grade(
+    symbol: str,
+    futures: Path,
+    staged: Path,
+    now: datetime,
+    max_funding_age: timedelta,
+    max_futures_age: timedelta,
+) -> dict[str, Any]:
     """Grade one staged symbol. ``status`` is ``ok``, ``skipped`` (market not live) or ``failed``.
 
     A symbol fails on a stale tip, a hole in the recent window, or a staged file with fewer rows than the
@@ -90,8 +105,13 @@ def _grade(symbol: str, futures: Path, staged: Path, now: datetime, max_funding_
     candle_tip = _last_date(futures / f"{symbol}_{_Q}-1h-futures.feather")
     base = {"mark_source": MARK_SOURCE}
     if candle_tip is None or candle_tip < now - max_futures_age:
-        return {**base, "status": "skipped", "reason": "futures_not_live", "problems": [],
-                "futures_tip": candle_tip and candle_tip.isoformat()}
+        return {
+            **base,
+            "status": "skipped",
+            "reason": "futures_not_live",
+            "problems": [],
+            "futures_tip": candle_tip and candle_tip.isoformat(),
+        }
     problems: list[str] = []
     mark_path = staged / f"{symbol}_{_Q}-1h-mark.feather"
     mark_tip = _last_date(mark_path)
@@ -100,9 +120,13 @@ def _grade(symbol: str, futures: Path, staged: Path, now: datetime, max_funding_
     mark = _read_frame(mark_path)
     if mark is not None and mark_tip is not None:
         if holes := _recent_hole_hours(mark, mark_tip):
-            problems.append(f"mark has {holes} missing hourly bars (hole) in the last {HOLE_WINDOW.days} days")
+            problems.append(
+                f"mark has {holes} missing hourly bars (hole) in the last {HOLE_WINDOW.days} days"
+            )
         if lost := _lost_rows(futures / f"{symbol}_{_Q}-1h-mark.feather", mark):
-            problems.append(f"mark rows lost: {lost} published rows are missing from the staged file")
+            problems.append(
+                f"mark rows lost: {lost} published rows are missing from the staged file"
+            )
     funding_path = staged / f"{symbol}_{_Q}-1h-funding_rate.feather"
     funding_tip = _last_date(funding_path)
     if funding_tip is None:
@@ -116,9 +140,13 @@ def _grade(symbol: str, futures: Path, staged: Path, now: datetime, max_funding_
         if frame["close"].null_count():
             problems.append("null funding rates")
         if holes := _recent_hole_hours(frame, funding_tip):
-            problems.append(f"funding has {holes} missing hourly bars (hole) in the last {HOLE_WINDOW.days} days")
+            problems.append(
+                f"funding has {holes} missing hourly bars (hole) in the last {HOLE_WINDOW.days} days"
+            )
         if lost := _lost_rows(futures / f"{symbol}_{_Q}-8h-funding_rate.feather", frame):
-            problems.append(f"funding rows lost: {lost} published rows are missing from the staged file")
+            problems.append(
+                f"funding rows lost: {lost} published rows are missing from the staged file"
+            )
     return {
         **base,
         "status": "failed" if problems else "ok",
@@ -164,7 +192,10 @@ def _publish(symbol: str, staged: Path, futures: Path, group: str | None = FILE_
     """Atomically replace one symbol's mark and ``-8h-`` funding feathers. Never writes a ``-1h-funding_rate``."""
     pairs = (
         (staged / f"{symbol}_{_Q}-1h-mark.feather", futures / f"{symbol}_{_Q}-1h-mark.feather"),
-        (staged / f"{symbol}_{_Q}-1h-funding_rate.feather", futures / f"{symbol}_{_Q}-8h-funding_rate.feather"),
+        (
+            staged / f"{symbol}_{_Q}-1h-funding_rate.feather",
+            futures / f"{symbol}_{_Q}-8h-funding_rate.feather",
+        ),
     )
     written = []
     for source, target in pairs:
@@ -212,8 +243,14 @@ def refresh_native_companions(
         export = stage_companions(view, scratch / "stage")
         staged = companion_dir(scratch / "stage")
         grades = {
-            s: _grade(s, futures, staged, now, timedelta(hours=max_funding_age_hours),
-                      timedelta(hours=max_futures_age_hours))
+            s: _grade(
+                s,
+                futures,
+                staged,
+                now,
+                timedelta(hours=max_funding_age_hours),
+                timedelta(hours=max_futures_age_hours),
+            )
             for s in chosen
         }
         published: dict[str, list[str]] = {}
@@ -225,8 +262,10 @@ def refresh_native_companions(
                 published[symbol] = _publish(symbol, staged, futures, group)
         # Live symbols that have no ``-8h-`` funding file and cannot get one from this run.
         missing = sorted(
-            s for s, g in grades.items()
-            if g["status"] != "skipped" and g["status"] != "ok"
+            s
+            for s, g in grades.items()
+            if g["status"] != "skipped"
+            and g["status"] != "ok"
             and not (futures / f"{s}_{_Q}-8h-funding_rate.feather").is_file()
         )
         failed = sorted(s for s, g in grades.items() if g["status"] == "failed")
