@@ -101,6 +101,7 @@ from rich.progress import (
 from rich.table import Table
 
 from gmx_historical_data.atomic_parquet import atomic_write_parquet
+from gmx_historical_data.funding_state import scoped_checkpoint_path
 from gmx_historical_data.hypersync_client_factory import RotatingHypersyncClient
 from gmx_historical_data.hypersync_range import exclusive_end
 from gmx_historical_data.market_registry import fetch_markets, market_symbol
@@ -1036,7 +1037,7 @@ async def async_main(args: argparse.Namespace) -> None:
     checkpoint_dir = (
         Path(args.checkpoint_dir) if args.checkpoint_dir else output_dir / "checkpoints"
     )
-    checkpoint_path = checkpoint_dir / "funding_factor_checkpoint.json"
+    checkpoint_path = scoped_checkpoint_path(checkpoint_dir, "funding_factor", args.market)
 
     from_block = args.from_block
 

@@ -1,0 +1,15 @@
+[Unit]
+Description=Refresh GMX mark and funding companions for all markets except BTC/ETH
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/srv/gmx/repo
+ExecStart=/srv/gmx/repo/deploy/server/gmx-market-companions-refresh.sh
+TimeoutStartSec=90min
+UMask=0027
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/srv/gmx

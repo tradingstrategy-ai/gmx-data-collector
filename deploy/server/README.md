@@ -71,3 +71,28 @@ Preserve `/srv/gmx/user_data` and `/srv/gmx/incidents` during rollback. Do not
 remove historical GitHub Release assets. Do not disable the old scheduled
 collection path until both server jobs have been verified and the seeded state
 is confirmed complete.
+
+## Mark and funding companions (all markets except BTC/ETH)
+
+Candle collection does not write the `-1h-mark` or `-8h-funding_rate` feathers
+that replays and the data guard read. BTC and ETH have their own jobs
+(`gmx-btc-funding-refresh`, `gmx-btc-eth-archive-refresh`); every other market
+had no writer after the legacy cron path stopped on 2026-10-24.
+`gmx-market-companions-refresh.service` extracts funding for all markets, then
+`scripts/refresh_native_companions.py` stages mark (derived from the oracle
+candles, volume 0) and funding, grades each market against its own tips and
+publishes only markets that pass. A stale market fails the unit.
+
+Market-filtered funding runs keep their own checkpoint
+(`*_checkpoint.<SYMBOL>.json`), so the BTC job no longer moves the global
+cursor that the all-market run resumes from.
+
+Dry run (writes nothing under `/srv/gmx`):
+
+```sh
+/srv/gmx/venv/bin/python /srv/gmx/repo/scripts/refresh_native_companions.py --gmx-root /srv/gmx
+```
+
+After a long outage, reset the global checkpoint first (see the PR notes), then
+run the service by hand: `systemctl --user start gmx-market-companions-refresh.service`
+repeatedly until `market_companion_refresh.json` reports `"status": "ok"`.

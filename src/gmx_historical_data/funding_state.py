@@ -90,6 +90,28 @@ class SeedResult:
     manifest: dict[str, Any] | None = None
 
 
+def scoped_checkpoint_path(checkpoint_dir: Path, stem: str, market_filter: str | None) -> Path:
+    """Checkpoint file for one extraction phase, scoped to the ``--market`` filter.
+
+    The factor and fee-per-size checkpoints hold one global block cursor. A run
+    filtered to a single market (the server's BTC refresh) used to advance that
+    cursor to the chain tip while collecting only its own market's events, so
+    the next all-market ``--resume`` skipped every other market's events up to
+    the tip. A filtered run therefore keeps its own cursor,
+    ``{stem}_checkpoint.{SYMBOL}.json``; only unfiltered runs use the global
+    ``{stem}_checkpoint.json``.
+
+    :param checkpoint_dir: Checkpoint directory.
+    :param stem: Phase stem, e.g. ``funding_factor``.
+    :param market_filter: ``--market`` value (e.g. ``BTC/USD``) or ``None``.
+    :returns: Path of the checkpoint file this run must read and write.
+    """
+    if not market_filter:
+        return Path(checkpoint_dir) / f"{stem}_checkpoint.json"
+    symbol = market_filter.split("/")[0].strip().replace("/", "_")
+    return Path(checkpoint_dir) / f"{stem}_checkpoint.{symbol}.json"
+
+
 def funding_network_dir(gmx_root: Path) -> Path:
     """Return ``{gmx_root}/funding/arbitrum``."""
     return Path(gmx_root) / "funding" / NETWORK

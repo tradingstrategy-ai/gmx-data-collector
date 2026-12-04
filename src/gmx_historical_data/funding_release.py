@@ -93,6 +93,13 @@ def stage_companions(gmx_root: Path, stage_root: Path) -> dict[str, Any]:
             existing = futures / f"{symbol}_USDC_USDC{suffix}"
             if existing.is_file():
                 shutil.copy2(existing, staged / existing.name)
+        # Freqtrade's funding migration renames the hourly export to ``-8h-``, so a
+        # server root that never had a release restored holds its funding history
+        # only under that name. Seed the merge from it, or the history is lost.
+        renamed = futures / f"{symbol}_USDC_USDC-8h-funding_rate.feather"
+        hourly = staged / f"{symbol}_USDC_USDC-{TIMEFRAME}-funding_rate.feather"
+        if renamed.is_file() and not hourly.exists():
+            shutil.copy2(renamed, hourly)
 
     exporter = FreqtradeExporter(
         data_dir=gmx_root,
