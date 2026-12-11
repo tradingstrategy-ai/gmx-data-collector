@@ -129,7 +129,7 @@ typing-extensions==4.16.0
 typing-inspection==0.4.4
 tzdata==2026.3 ; sys_platform == "win32" or sys_platform == "emscripten"
 urllib3==2.7.0
-web3-ethereum-defi==1.1
+web3-ethereum-defi @ git+https://github.com/tradingstrategy-ai/web3-ethereum-defi.git@b90d6d4ca9c5e86a749ac53da2028677dd247b66
 web3-google-hsm==0.1.0
 web3==7.16.0
 websockets==15.0.1
