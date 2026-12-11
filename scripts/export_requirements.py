@@ -92,10 +92,7 @@ def render(lock_path: Path, group: str) -> str:
             # A version pin discards the Git source and makes installers fetch
             # the similarly versioned PyPI release instead. Preserve the exact
             # commit resolved by Poetry for VCS dependencies.
-            entry = (
-                f"{package['name']} @ git+{source['url']}"
-                f"@{source['resolved_reference']}"
-            )
+            entry = f"{package['name']} @ git+{source['url']}@{source['resolved_reference']}"
         else:
             entry = f"{package['name']}=={package['version']}"
         marker = _marker_for(package, group)
