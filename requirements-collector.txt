@@ -42,8 +42,10 @@ eth-tester==0.13.0b1
 eth-typing==5.2.1
 eth-utils==5.3.1
 evm-trace==0.2.6
+fastsimdjson==2.2.0
 filelock==3.32.6
 fonttools==4.65.0
+fpng==0.1.0
 frozenlist==1.8.0
 futureproof==0.3.1
 gmpy2==2.3.1
@@ -59,6 +61,7 @@ hypersync==0.8.5
 idna==3.19
 joblib==1.6.0
 kiwisolver==1.5.1
+lazy-loader==0.6
 lru-dict==1.4.1
 markdown-it-py==4.2.0
 matplotlib==3.11.2
@@ -69,7 +72,6 @@ multidict==6.8.0
 numpy==2.4.6 ; python_version < "3.14"
 numpy==2.5.3 ; python_version >= "3.14"
 opentelemetry-api==1.44.0
-orjson==3.12.0
 packaging==26.3
 pandas==3.0.5
 parsimonious==0.10.0
@@ -103,7 +105,7 @@ regex==2026.9.10
 requests-ratelimiter==0.7.0
 requests==2.34.2
 rich==14.3.4
-rlp==5.0.0
+rlp==4.1.0
 safe-eth-py==7.25.0
 safe-pysha3==1.0.5
 schedule==1.2.2
@@ -115,6 +117,7 @@ six==1.17.0
 sortedcontainers==2.4.0
 strenum==0.4.15
 strictyaml==1.7.3
+tabulate==0.10.0
 text-unidecode==1.3
 toolz==1.1.0 ; implementation_name == "pypy" or implementation_name == "cpython"
 tqdm-loggable==0.4.1
@@ -126,7 +129,7 @@ typing-extensions==4.16.0
 typing-inspection==0.4.4
 tzdata==2026.3 ; sys_platform == "win32" or sys_platform == "emscripten"
 urllib3==2.7.0
-web3-ethereum-defi==1.2
+web3-ethereum-defi==1.1
 web3-google-hsm==0.1.0
 web3==7.16.0
 websockets==15.0.1
