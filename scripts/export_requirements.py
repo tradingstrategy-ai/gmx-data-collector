@@ -87,7 +87,14 @@ def render(lock_path: Path, group: str) -> str:
     for package in lock["package"]:
         if group not in package.get("groups", []):
             continue
-        entry = f"{package['name']}=={package['version']}"
+        source = package.get("source")
+        if source and source.get("type") == "git":
+            # A version pin discards the Git source and makes installers fetch
+            # the similarly versioned PyPI release instead. Preserve the exact
+            # commit resolved by Poetry for VCS dependencies.
+            entry = f"{package['name']} @ git+{source['url']}@{source['resolved_reference']}"
+        else:
+            entry = f"{package['name']}=={package['version']}"
         marker = _marker_for(package, group)
         if marker:
             entry += f" ; {marker}"

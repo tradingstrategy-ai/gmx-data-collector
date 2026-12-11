@@ -14,7 +14,9 @@ pyarrow = ">=23.0.0"
 pandas = ">=3.0.0"
 eth-abi = ">=5.2.0"
 matplotlib = ">=3.10.8"
-web3-ethereum-defi = ">=1.1"
+# Pinned to the post-disclosure JSON-RPC serializer fix. The last PyPI release
+# still depends on vulnerable upstream orjson; this commit uses fastsimdjson.
+web3-ethereum-defi = { git = "https://github.com/tradingstrategy-ai/web3-ethereum-defi.git", rev = "b90d6d4ca9c5e86a749ac53da2028677dd247b66" }
 typer = ">=0.15.1"
 rich = ">=13.9.4"
 schedule = ">=1.2.0"

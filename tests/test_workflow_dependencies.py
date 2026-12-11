@@ -106,7 +106,9 @@ def _pinned_distributions() -> set[str]:
         line = line.strip()
         if not line or line.startswith("#"):
             continue
-        name = line.split(";")[0].split("==")[0].strip()
+        requirement = line.split(";")[0].strip()
+        # PEP 508 direct references use ``name @ URL`` rather than ``name==version``.
+        name = requirement.split(" @ ", maxsplit=1)[0].split("==", maxsplit=1)[0].strip()
         names.add(_normalise(name))
     return names
 
